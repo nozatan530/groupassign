@@ -5,6 +5,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // GitHub Pages の /groupassign/ の下でも、手元でも動くように相対パスで書き出す
+    base: './',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
