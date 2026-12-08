@@ -1,0 +1,6 @@
+{
+  "name": "グループ受付・席割り振り (GroupAssign)",
+  "description": "70名の参加者が入室時にワンタップで1〜14番のグループ（各最大3名まで）へ自動割り振りされる受付管理アプリ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
