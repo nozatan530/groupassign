@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EventConfig, Participant, AllocationStrategy } from '../types';
+import type { EventConfig, Participant } from '../types';
 import { allocateNextGroup } from '../utils/allocation';
 import { Settings, Play, RefreshCw, X, Volume2, Mic, Sliders, Check } from 'lucide-react';
 
@@ -64,23 +64,18 @@ export function SettingsModal({
     }, 150);
   };
 
-  const handleApplyPreset = (preset: 'three_seats' | 'five_seats') => {
-    if (preset === 'three_seats') {
-      setForm((prev) => ({
-        ...prev,
-        totalParticipants: 70,
-        totalGroups: 14,
-        maxPerGroup: 3,
-      }));
-    } else {
-      setForm((prev) => ({
-        ...prev,
-        totalParticipants: 70,
-        totalGroups: 14,
-        maxPerGroup: 5,
-      }));
-    }
+  const handleApplyPreset = (preset: 'five_plus_reserve' | 'five_only') => {
+    setForm((prev) => ({
+      ...prev,
+      totalParticipants: 70,
+      totalGroups: 14,
+      maxPerGroup: 5,
+      overflowPerGroup: preset === 'five_plus_reserve' ? 1 : 0,
+    }));
   };
+
+  const isPresetReserve = form.totalGroups === 14 && form.maxPerGroup === 5 && form.overflowPerGroup === 1;
+  const isPresetFiveOnly = form.totalGroups === 14 && form.maxPerGroup === 5 && form.overflowPerGroup === 0;
 
   const handleSave = () => {
     onSaveConfig(form);
@@ -116,46 +111,46 @@ export function SettingsModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => handleApplyPreset('three_seats')}
+                onClick={() => handleApplyPreset('five_plus_reserve')}
                 className={`p-3 rounded-xl border text-left transition-all ${
-                  form.maxPerGroup === 3
+                  isPresetReserve
                     ? 'border-indigo-600 bg-indigo-50/60 ring-1 ring-indigo-600'
                     : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-slate-900">定員3名 (ご要望の仕様)</span>
-                  {form.maxPerGroup === 3 && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                  <span className="font-bold text-slate-900">5名（＋予備1）</span>
+                  {isPresetReserve && <Check className="w-3.5 h-3.5 text-indigo-600" />}
                 </div>
                 <p className="text-[11px] text-slate-500 leading-tight">
-                  14グループ × 各3名 = 42席。<br />
-                  70名時は第1部(42名)＋第2部(28名)の2部制。
+                  14グループ × 各5名 = 70席。<br />
+                  71人目からは自動で6人目の予備席へ（最大84名）。
                 </p>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleApplyPreset('five_seats')}
+                onClick={() => handleApplyPreset('five_only')}
                 className={`p-3 rounded-xl border text-left transition-all ${
-                  form.maxPerGroup === 5
+                  isPresetFiveOnly
                     ? 'border-indigo-600 bg-indigo-50/60 ring-1 ring-indigo-600'
                     : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-slate-900">定員5名 (70名一括モード)</span>
-                  {form.maxPerGroup === 5 && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                  <span className="font-bold text-slate-900">5名・予備なし</span>
+                  {isPresetFiveOnly && <Check className="w-3.5 h-3.5 text-indigo-600" />}
                 </div>
                 <p className="text-[11px] text-slate-500 leading-tight">
                   14グループ × 各5名 = ちょうど70席。<br />
-                  全員が1回で同時に着席できます。
+                  70名で受付を止めます。
                 </p>
               </button>
             </div>
           </div>
 
           {/* Detailed Inputs */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className="font-bold text-slate-700 block mb-1">参加者予定数</label>
               <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
@@ -198,6 +193,21 @@ export function SettingsModal({
                   className="w-full bg-transparent font-bold text-slate-900 focus:outline-none"
                 />
                 <span className="text-slate-500 shrink-0">名</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">予備席 (各卓)</label>
+              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={6}
+                  value={form.overflowPerGroup}
+                  onChange={(e) => setForm({ ...form, overflowPerGroup: Number(e.target.value) })}
+                  className="w-full bg-transparent font-bold text-slate-900 focus:outline-none"
+                />
+                <span className="text-slate-500 shrink-0">席</span>
               </div>
             </div>
           </div>
@@ -303,18 +313,18 @@ export function SettingsModal({
               <button
                 type="button"
                 disabled={testSimulating}
-                onClick={() => handleSimulate(42)}
+                onClick={() => handleSimulate(70)}
                 className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 font-semibold rounded-lg text-slate-700"
               >
-                +42人 (第1部満席) テスト
+                +70人 (各5名) テスト
               </button>
               <button
                 type="button"
                 disabled={testSimulating}
-                onClick={() => handleSimulate(70)}
+                onClick={() => handleSimulate(14)}
                 className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 font-semibold rounded-lg text-slate-700"
               >
-                +70人 (全参加者) テスト
+                +14人 (予備席) テスト
               </button>
             </div>
           </div>

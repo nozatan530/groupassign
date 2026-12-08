@@ -1,20 +1,22 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# グループ受付・席割り振り（groupassign）
 
-# Run and deploy your AI Studio app
+グループワークの受付用。来た人が順に画面をタップすると、テーブル番号が出る。
 
-This contains everything you need to run your app locally.
+- 既定：14テーブル × 各5名（70名）＋ 各卓に予備1席（最大84名）
+- 割り当ては「いちばん人数の少ない卓の中からランダム」。どの時点でも卓どうしの人数の差は1以内
+- 全卓が5名になるまで6人目の席は使わない。71人目からは自動で予備席（6人目）へ、これも少ない卓から順に
+- 予備席まで埋まると止まり、「次の部」か「予備席を増やす」を選べる
+- 設定（右上）で卓数・定員・予備席の数を変えられる
+- 記録はその端末のブラウザ（localStorage）だけ。**受付端末は1台**で使う前提。ほかの端末とは共有しない
+- 外部の API・キーは使わない（AI Studio の書き出しにあった Gemini の記述は外した）
 
-View your app in AI Studio: https://ai.studio/apps/45b0fd09-7d61-48de-984d-bfd55cb98c4c
+## 動かす
 
-## Run Locally
+```bash
+npm install
+npm run dev    # http://localhost:3000
+npm test       # 割り当ての関数のテスト（Node 22.18+）
+npm run build
+```
 
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+元：Google AI Studio で作ったものを 2026-12-08 に書き出し、ここで調整した。

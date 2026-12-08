@@ -170,6 +170,7 @@ export function ParticipantTable({
                       </td>
                       <td className="py-3.5 px-4 text-slate-700 tabular-nums font-medium">
                         {p.seatIndex} 人目 / 定員{config.maxPerGroup}名
+                        {p.seatIndex > config.maxPerGroup && '（予備席）'}
                       </td>
                       <td className="py-3.5 px-4 font-medium text-slate-800">
                         {p.name || <span className="text-slate-400">未入力</span>}

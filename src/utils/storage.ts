@@ -1,13 +1,14 @@
-import { EventConfig, Participant } from '../types';
+import type { EventConfig, Participant } from '../types';
 
-const STORAGE_KEY_PARTICIPANTS = 'groupassign_participants_v1';
-const STORAGE_KEY_CONFIG = 'groupassign_config_v1';
+const STORAGE_KEY_PARTICIPANTS = 'groupassign_participants_v2';
+const STORAGE_KEY_CONFIG = 'groupassign_config_v2';
 
 export const DEFAULT_CONFIG: EventConfig = {
   eventName: '参加者受付・グループ配分',
   totalParticipants: 70,
   totalGroups: 14,
-  maxPerGroup: 3,
+  maxPerGroup: 5,
+  overflowPerGroup: 1,
   strategy: 'balanced_random',
   autoNextTimerSeconds: 6,
   soundEnabled: true,

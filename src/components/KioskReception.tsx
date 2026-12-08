@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { EventConfig, Participant } from '../types';
-import { allocateNextGroup, getGroupColor, computeGroupSummaries } from '../utils/allocation';
+import type { EventConfig, Participant } from '../types';
+import { allocateNextGroup, getGroupColor, computeGroupSummaries, hardCapacity } from '../utils/allocation';
 import { sound } from '../utils/audio';
 import { ConfettiCanvas } from './ConfettiCanvas';
 import { Volume2, VolumeX, Maximize2, Minimize2, RotateCcw, Users, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
@@ -35,8 +35,12 @@ export function KioskReception({
 
   // Calculate current round stats
   const currentRoundParticipants = participants.filter((p) => p.round === config.currentRound);
-  const totalSlotsThisRound = config.totalGroups * config.maxPerGroup;
+  const overflow = Math.max(0, config.overflowPerGroup ?? 0);
+  const capacityLabel = overflow > 0 ? `${config.maxPerGroup}名（＋予備${overflow}）` : `${config.maxPerGroup}名`;
+  const regularSlotsThisRound = config.totalGroups * config.maxPerGroup;
+  const totalSlotsThisRound = config.totalGroups * hardCapacity(config);
   const filledSlotsThisRound = currentRoundParticipants.length;
+  const isUsingOverflow = filledSlotsThisRound >= regularSlotsThisRound && overflow > 0;
   const isRoundFull = filledSlotsThisRound >= totalSlotsThisRound;
 
   // Clear countdown when component unmounts or activeTicket changes
@@ -118,7 +122,7 @@ export function KioskReception({
     }, 45);
   };
 
-  const finishAllocation = (allocation: { groupNumber: number; seatIndex: number; round: number }) => {
+  const finishAllocation = (allocation: { groupNumber: number; seatIndex: number; round: number; isOverflow: boolean }) => {
     const checkInNumber = participants.length + 1;
     const newParticipant: Participant = {
       id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -181,7 +185,7 @@ export function KioskReception({
             </span>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-slate-900">
-                {config.totalGroups * config.maxPerGroup < config.totalParticipants ? (
+                {totalSlotsThisRound < config.totalParticipants ? (
                   <span>第{config.currentRound}部 受付</span>
                 ) : (
                   <span>入室受付</span>
@@ -189,7 +193,7 @@ export function KioskReception({
               </span>
               <span className="text-xs text-slate-500">·</span>
               <span className="text-xs text-slate-600 font-medium">
-                定員 各{config.maxPerGroup}名 (全{config.totalGroups}グループ)
+                定員 各{capacityLabel} (全{config.totalGroups}グループ)
               </span>
             </div>
           </div>
@@ -268,15 +272,18 @@ export function KioskReception({
             {/* Seat & Guidance info */}
             <div className="grid grid-cols-2 gap-3 mb-6 text-left">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                <span className="text-xs text-slate-500 block">着席順 (定員{config.maxPerGroup}名)</span>
+                <span className="text-xs text-slate-500 block">着席順 (定員{capacityLabel})</span>
                 <span className="text-base font-bold text-slate-800 tabular-nums">
                   {activeTicket.seatIndex}人目の着席
+                  {activeTicket.seatIndex > config.maxPerGroup && (
+                    <span className="ml-1.5 text-xs font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 align-middle">予備席</span>
+                  )}
                 </span>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <span className="text-xs text-slate-500 block">現在のテーブル人数</span>
                 <span className="text-base font-bold text-slate-800 tabular-nums">
-                  {activeTicket.seatIndex} / {config.maxPerGroup}名
+                  {activeTicket.seatIndex} / {activeTicket.seatIndex > config.maxPerGroup ? hardCapacity(config) : config.maxPerGroup}名
                 </span>
               </div>
             </div>
@@ -329,7 +336,7 @@ export function KioskReception({
               第{config.currentRound}部の全グループが満席です
             </h3>
             <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-              全{config.totalGroups}グループ各{config.maxPerGroup}名（計{totalSlotsThisRound}名）の席がすべて埋まりました。
+              全{config.totalGroups}グループ各{capacityLabel}（計{totalSlotsThisRound}名）の席がすべて埋まりました。
               次の部を開始するか、グループ定員を拡張できます。
             </p>
 
@@ -346,12 +353,12 @@ export function KioskReception({
 
               <button
                 onClick={() => {
-                  onConfigChange({ maxPerGroup: 5 });
+                  onConfigChange({ overflowPerGroup: overflow + 1 });
                   handleResetToReady();
                 }}
                 className="w-full py-3.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium rounded-xl transition-colors text-sm"
               >
-                定員を各5名に増席する (14卓×5名=70名)
+                予備席を各1席増やす (各{hardCapacity(config) + 1}名まで)
               </button>
 
               <button
@@ -416,7 +423,7 @@ export function KioskReception({
             <div className="mt-8 flex items-center justify-center gap-6 text-xs text-slate-500">
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span>各グループ最大 {config.maxPerGroup} 名まで</span>
+                <span>各グループ {capacityLabel}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-indigo-500" />
@@ -451,7 +458,7 @@ export function KioskReception({
                 {filledSlotsThisRound}
               </span>
               <span className="text-xs text-slate-500 tabular-nums">
-                / {totalSlotsThisRound}席 (定員{config.maxPerGroup}名)
+                / {regularSlotsThisRound}席{overflow > 0 && ` ＋予備${config.totalGroups * overflow}席`}
               </span>
             </div>
           </div>
@@ -460,14 +467,16 @@ export function KioskReception({
         {/* Mini progress bar and quick floor link */}
         <div className="flex items-center gap-4 w-full sm:w-auto justify-end">
           <div className="flex flex-col items-end">
-            <span className="text-xs text-slate-500 mb-1">
-              満席グループ: {groupSummaries.filter((g) => g.isFull).length} / {config.totalGroups}卓
+            <span className={`text-xs mb-1 ${isUsingOverflow ? 'text-amber-700 font-semibold' : 'text-slate-500'}`}>
+              {isUsingOverflow
+                ? `予備席を使用中: ${filledSlotsThisRound - regularSlotsThisRound} / ${config.totalGroups * overflow}席`
+                : `${config.maxPerGroup}名に達した卓: ${groupSummaries.filter((g) => g.isRegularFull).length} / ${config.totalGroups}卓`}
             </span>
             <div className="w-36 sm:w-44 h-2 bg-slate-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-indigo-600 rounded-full transition-all duration-300"
                 style={{
-                  width: `${Math.min(100, (filledSlotsThisRound / Math.max(1, totalSlotsThisRound)) * 100)}%`,
+                  width: `${Math.min(100, (filledSlotsThisRound / Math.max(1, regularSlotsThisRound)) * 100)}%`,
                 }}
               />
             </div>
@@ -491,7 +500,7 @@ export function KioskReception({
             </div>
             <h3 className="text-lg font-bold text-slate-900 mb-2">グループが満席です</h3>
             <p className="text-sm text-slate-600 mb-6">
-              現在のラウンド（1〜{config.totalGroups}グループ × 各{config.maxPerGroup}名 = 計{totalSlotsThisRound}名）はすべて満席となりました。
+              現在のラウンド（1〜{config.totalGroups}グループ × 各{capacityLabel} = 計{totalSlotsThisRound}名）はすべて満席となりました。
               次期ラウンドに移行するか、定員を拡張してください。
             </p>
             <div className="flex flex-col gap-2">
@@ -506,12 +515,12 @@ export function KioskReception({
               </button>
               <button
                 onClick={() => {
-                  onConfigChange({ maxPerGroup: config.maxPerGroup + 1 });
+                  onConfigChange({ overflowPerGroup: overflow + 1 });
                   setShowCapacityAlert(false);
                 }}
                 className="w-full py-2.5 bg-slate-100 text-slate-800 font-semibold text-sm rounded-xl hover:bg-slate-200 transition-colors"
               >
-                定員を各{config.maxPerGroup + 1}名に増やす
+                予備席を各1席増やす (各{hardCapacity(config) + 1}名まで)
               </button>
               <button
                 onClick={() => setShowCapacityAlert(false)}

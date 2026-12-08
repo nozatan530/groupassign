@@ -1,4 +1,4 @@
-import { EventConfig, Participant, GroupSummary, AllocationStrategy } from '../types';
+import type { EventConfig, Participant, GroupSummary } from '../types';
 
 export const GROUP_COLORS: { [key: number]: { bg: string; text: string; border: string; accent: string; badge: string } } = {
   1: { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', accent: '#f43f5e', badge: 'bg-rose-100 text-rose-800' },
@@ -21,6 +21,11 @@ export function getGroupColor(groupNum: number) {
   return GROUP_COLORS[((groupNum - 1) % 14) + 1] || GROUP_COLORS[14];
 }
 
+/** 予備席を含めた1卓の上限 */
+export function hardCapacity(config: EventConfig): number {
+  return config.maxPerGroup + Math.max(0, config.overflowPerGroup ?? 0);
+}
+
 /**
  * Calculates current status for each group (1 to totalGroups)
  */
@@ -31,6 +36,7 @@ export function computeGroupSummaries(
 ): GroupSummary[] {
   const roundToFilter = filterRound ?? config.currentRound;
   const roundParticipants = participants.filter((p) => p.round === roundToFilter);
+  const cap = hardCapacity(config);
 
   const summaries: GroupSummary[] = [];
 
@@ -43,8 +49,10 @@ export function computeGroupSummaries(
       label: `グループ ${i}`,
       color: colorStyle.accent,
       members,
-      maxCapacity: config.maxPerGroup,
-      isFull: members.length >= config.maxPerGroup,
+      regularCapacity: config.maxPerGroup,
+      maxCapacity: cap,
+      isRegularFull: members.length >= config.maxPerGroup,
+      isFull: members.length >= cap,
     });
   }
 
@@ -53,71 +61,61 @@ export function computeGroupSummaries(
 
 /**
  * Assigns a group for the incoming participant.
- * Guaranteed to respect maxPerGroup (3 people max per group).
+ *
+ * - まず全卓を通常の定員（maxPerGroup）まで埋める。
+ * - 全卓が通常の定員で埋まったら、予備席（overflowPerGroup）を使う。
+ * - balanced_random は、いちばん人数の少ない卓の中からランダムに選ぶので、
+ *   どの時点でも卓どうしの人数の差は1以内になる。
+ * - 予備席まで全部埋まったら null を返す。
  */
 export function allocateNextGroup(
   participants: Participant[],
-  config: EventConfig
-): { groupNumber: number; seatIndex: number; round: number } | null {
+  config: EventConfig,
+  random: () => number = Math.random
+): { groupNumber: number; seatIndex: number; round: number; isOverflow: boolean } | null {
   const currentRound = config.currentRound;
   const roundParticipants = participants.filter((p) => p.round === currentRound);
 
-  // Group counts for current round
   const groupCounts = new Map<number, number>();
   for (let i = 1; i <= config.totalGroups; i++) {
     groupCounts.set(i, 0);
   }
   for (const p of roundParticipants) {
-    const cur = groupCounts.get(p.groupNumber) || 0;
-    groupCounts.set(p.groupNumber, cur + 1);
+    if (!groupCounts.has(p.groupNumber)) continue; // 卓数を減らしたあとの古い記録は数えない
+    groupCounts.set(p.groupNumber, (groupCounts.get(p.groupNumber) || 0) + 1);
   }
 
-  // Find all groups that still have space (< maxPerGroup)
-  const availableGroups: number[] = [];
-  for (let i = 1; i <= config.totalGroups; i++) {
-    const count = groupCounts.get(i) || 0;
-    if (count < config.maxPerGroup) {
-      availableGroups.push(i);
-    }
-  }
+  const groups = Array.from(groupCounts.keys());
+  const countOf = (g: number) => groupCounts.get(g) || 0;
 
-  // If no available groups in this round:
+  // 通常の定員に空きがある卓があれば、そこだけを候補にする。なければ予備席まで広げる。
+  const hasRegularSpace = groups.some((g) => countOf(g) < config.maxPerGroup);
+  const tierCap = hasRegularSpace ? config.maxPerGroup : hardCapacity(config);
+  const availableGroups = groups.filter((g) => countOf(g) < tierCap);
+
   if (availableGroups.length === 0) {
-    return null; // Signals round is full!
+    return null; // 予備席まで満席
   }
 
   let selectedGroup: number;
 
   if (config.strategy === 'sequential') {
-    // Fill in order 1, 2, 3...
     selectedGroup = availableGroups[0];
   } else if (config.strategy === 'pure_random') {
-    // Any group that has room, chosen uniformly at random
-    const randomIndex = Math.floor(Math.random() * availableGroups.length);
-    selectedGroup = availableGroups[randomIndex];
+    selectedGroup = availableGroups[Math.floor(random() * availableGroups.length)];
   } else {
     // 'balanced_random' (Default & Recommended)
-    // Find the minimum occupancy among available groups
-    let minOccupancy = config.maxPerGroup;
-    for (const g of availableGroups) {
-      const count = groupCounts.get(g) || 0;
-      if (count < minOccupancy) {
-        minOccupancy = count;
-      }
-    }
-    // Filter groups that have this lowest occupancy
-    const candidates = availableGroups.filter((g) => (groupCounts.get(g) || 0) === minOccupancy);
-    // Pick randomly among candidates
-    const randomIndex = Math.floor(Math.random() * candidates.length);
-    selectedGroup = candidates[randomIndex];
+    const minOccupancy = Math.min(...availableGroups.map(countOf));
+    const candidates = availableGroups.filter((g) => countOf(g) === minOccupancy);
+    selectedGroup = candidates[Math.floor(random() * candidates.length)];
   }
 
-  const currentCount = groupCounts.get(selectedGroup) || 0;
-  const seatIndex = currentCount + 1; // 1st, 2nd, or 3rd seat
+  const seatIndex = countOf(selectedGroup) + 1;
 
   return {
     groupNumber: selectedGroup,
     seatIndex,
     round: currentRound,
+    isOverflow: seatIndex > config.maxPerGroup,
   };
 }

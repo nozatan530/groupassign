@@ -35,6 +35,8 @@ export function FloorMonitor({
     : null;
 
   const totalSeats = config.totalGroups * config.maxPerGroup;
+  const overflow = Math.max(0, config.overflowPerGroup ?? 0);
+  const reserveSeats = config.totalGroups * overflow;
   const occupiedSeats = summaries.reduce((acc, g) => acc + g.members.length, 0);
   const fullGroupsCount = summaries.filter((g) => g.isFull).length;
 
@@ -52,7 +54,7 @@ export function FloorMonitor({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            各グループ定員 {config.maxPerGroup} 名 · 全体の着席状況をリアルタイムに把握できます
+            各グループ定員 {config.maxPerGroup} 名{overflow > 0 && `（＋予備${overflow}）`} · 全体の着席状況をリアルタイムに把握できます
           </p>
         </div>
 
@@ -92,12 +94,16 @@ export function FloorMonitor({
           <span className="text-xs font-medium text-slate-500 block mb-1">現在の着席数 (第{selectedRound}部)</span>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-slate-900 tabular-nums">{occupiedSeats}</span>
-            <span className="text-xs text-slate-500 tabular-nums">/ {totalSeats}席</span>
+            <span className="text-xs text-slate-500 tabular-nums">
+              / {totalSeats}席{reserveSeats > 0 && ` ＋予備${reserveSeats}`}
+            </span>
           </div>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-          <span className="text-xs font-medium text-slate-500 block mb-1">満席グループ</span>
+          <span className="text-xs font-medium text-slate-500 block mb-1">
+            {reserveSeats > 0 ? '予備席まで満席の卓' : '満席グループ'}
+          </span>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-emerald-600 tabular-nums">{fullGroupsCount}</span>
             <span className="text-xs text-slate-500 tabular-nums">/ {config.totalGroups}卓</span>
@@ -108,9 +114,11 @@ export function FloorMonitor({
           <span className="text-xs font-medium text-slate-500 block mb-1">空き枠数</span>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-slate-700 tabular-nums">
-              {Math.max(0, totalSeats - occupiedSeats)}
+              {Math.max(0, totalSeats + reserveSeats - occupiedSeats)}
             </span>
-            <span className="text-xs text-slate-500">席の空きあり</span>
+            <span className="text-xs text-slate-500">
+              席の空きあり{reserveSeats > 0 && `（うち予備 ${Math.max(0, Math.min(reserveSeats, totalSeats + reserveSeats - occupiedSeats))}）`}
+            </span>
           </div>
         </div>
 
@@ -129,14 +137,14 @@ export function FloorMonitor({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
         {summaries.map((group) => {
           const color = getGroupColor(group.groupNumber);
-          const percent = (group.members.length / group.maxCapacity) * 100;
+          const percent = (group.members.length / group.regularCapacity) * 100;
 
           return (
             <div
               key={group.groupNumber}
               onClick={() => setSelectedGroup(group.groupNumber)}
               className={`group relative bg-white rounded-2xl border ${
-                group.isFull
+                group.isRegularFull
                   ? 'border-emerald-300 ring-2 ring-emerald-500/10'
                   : 'border-slate-200 hover:border-indigo-300'
               } p-4 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between min-h-[170px]`}
@@ -161,7 +169,7 @@ export function FloorMonitor({
                     </span>
                   ) : (
                     <span className="text-xs font-medium text-slate-500 tabular-nums">
-                      {group.members.length}/{group.maxCapacity}名
+                      {group.members.length}/{group.regularCapacity}名
                     </span>
                   )}
                 </div>
@@ -170,19 +178,22 @@ export function FloorMonitor({
                 <div className="space-y-1.5 my-3">
                   {Array.from({ length: group.maxCapacity }).map((_, idx) => {
                     const member = group.members[idx];
+                    const isReserve = idx >= group.regularCapacity;
                     return (
                       <div
                         key={idx}
                         className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs ${
                           member
                             ? `${color.bg} ${color.text} font-medium`
+                            : isReserve
+                            ? 'bg-amber-50/60 text-amber-500 border border-dashed border-amber-200'
                             : 'bg-slate-50 text-slate-400 border border-dashed border-slate-200'
                         }`}
                       >
                         <div className="flex items-center gap-1.5 truncate">
                           <User className="w-3.5 h-3.5 shrink-0 opacity-70" />
                           <span className="truncate">
-                            {member ? member.name || `参加者 #${member.checkInNumber}` : '空席'}
+                            {member ? member.name || `参加者 #${member.checkInNumber}` : isReserve ? '予備席' : '空席'}
                           </span>
                         </div>
                         {member && (
@@ -200,9 +211,9 @@ export function FloorMonitor({
               <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-1">
                 <div
                   className={`h-full rounded-full transition-all ${
-                    group.isFull ? 'bg-emerald-500' : 'bg-indigo-600'
+                    group.isRegularFull ? 'bg-emerald-500' : 'bg-indigo-600'
                   }`}
-                  style={{ width: `${percent}%` }}
+                  style={{ width: `${Math.min(100, percent)}%` }}
                 />
               </div>
             </div>
@@ -228,7 +239,9 @@ export function FloorMonitor({
                     テーブル {activeGroupSummary.groupNumber} の詳細
                   </h3>
                   <span className="text-xs text-slate-500">
-                    着席者: {activeGroupSummary.members.length} / {activeGroupSummary.maxCapacity} 名
+                    着席者: {activeGroupSummary.members.length} / {activeGroupSummary.regularCapacity} 名
+                    {activeGroupSummary.maxCapacity > activeGroupSummary.regularCapacity &&
+                      `（予備席まで ${activeGroupSummary.maxCapacity} 名）`}
                   </span>
                 </div>
               </div>
